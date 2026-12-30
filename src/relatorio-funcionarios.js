@@ -1,7 +1,7 @@
+import { buscarTodosPorId } from './paginacao-registros.js';
 import { supabase } from './supabase';
 
 const SETORES={1:'Corte e destaque',2:'Cola e EVA',3:'Colagem do couro',4:'Limpeza',5:'Finalização e alça',6:'Embalagem'};
-const PAGE_SIZE=1000;
 let perfis=[];
 let registros=[];
 let carregando=false;
@@ -23,13 +23,12 @@ function estilos(){if(document.getElementById('rel-func-styles'))return;const s=
 async function carregarPerfis(){const {data,error}=await supabase.from('perfis').select('usuario_id,nome,usuario,setor_id,ativo,papel').order('nome');if(error)throw error;perfis=data||[]}
 
 async function buscarBipagens(ini,fim,userId){
- const todas=[];
- for(let from=0;;from+=PAGE_SIZE){
-  let q=supabase.from('bipagens').select('id,usuario_id,setor_id,criado_em,produto_id,produtos(codigo_barras,modelo)').gte('criado_em',ini.toISOString()).lte('criado_em',fim.toISOString()).order('criado_em',{ascending:false}).range(from,from+PAGE_SIZE-1);
+ const ate=new Date(Math.min(fim.getTime(),Date.now())).toISOString();
+ const todas=await buscarTodosPorId(()=>{
+  let q=supabase.from('bipagens').select('id,usuario_id,setor_id,criado_em,produto_id,produtos(codigo_barras,modelo)').gte('criado_em',ini.toISOString()).lte('criado_em',ate);
   if(userId&&userId!=='todos')q=q.eq('usuario_id',userId);
-  const {data,error}=await q;if(error)throw error;
-  const lote=data||[];todas.push(...lote);if(lote.length<PAGE_SIZE)break;
- }
+  return q;
+ },{recentesPrimeiro:true});
  registros=todas.map(r=>({id:r.id,usuarioId:r.usuario_id,setorId:Number(r.setor_id),criadoEm:r.criado_em,produtoId:r.produto_id,codigo:r.produtos?.codigo_barras||'-',modelo:r.produtos?.modelo||'-'}));
 }
 

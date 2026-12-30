@@ -1,3 +1,4 @@
+import { buscarTodosPorId } from './paginacao-registros.js';
 import { supabase, supabaseConfigured } from './supabase';
 
 const SETORES = [
@@ -182,12 +183,11 @@ async function carregarPainel() {
   const erro = overlay.querySelector('[data-tv-error]');
 
   await carregarMetas();
-  const { data, error } = await supabase
-    .from('bipagens')
-    .select('setor_id,criado_em')
-    .gte('criado_em', inicioHoje().toISOString());
-
-  if (error) {
+  let data;
+  try{
+    const ate=new Date().toISOString();
+    data=await buscarTodosPorId(()=>supabase.from('bipagens').select('id,setor_id,criado_em,produto_id').gte('criado_em',inicioHoje().toISOString()).lte('criado_em',ate));
+  }catch(error){
     erro.hidden = false;
     erro.textContent = 'Não foi possível atualizar o painel agora. Tentaremos novamente automaticamente.';
     return;

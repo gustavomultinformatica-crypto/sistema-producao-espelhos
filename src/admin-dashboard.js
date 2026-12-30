@@ -1,3 +1,4 @@
+import { buscarTodosPorId } from './paginacao-registros.js';
 import { supabase } from './supabase.js';
 import { diaSP, inicioSP, somarDias, diasEntre, montarRelatorio, resumir } from './metas-relatorio-core.js';
 import { lerMetas } from './metas-relatorio-dados.js';
@@ -6,7 +7,6 @@ const setores=[
   {id:1,nome:'Corte e destaque'},{id:2,nome:'Cola e EVA'},{id:3,nome:'Colagem do couro'},
   {id:4,nome:'Limpeza'},{id:5,nome:'Finalização e alça'},{id:6,nome:'Embalagem'}
 ];
-const PAGE_SIZE=1000;
 let atualizando=false;
 let ultimoPeriodo='';
 let adminCache={valor:null,expira:0};
@@ -49,14 +49,8 @@ async function buscarTodasBipagens(desde,ate=null){
   const cacheKey=`${desde}|${ate||''}`;
   const salvo=cachePeriodos.get(cacheKey);
   if(salvo&&Date.now()-salvo.ts<CACHE_MS)return salvo.data;
-  const todas=[];
-  for(let from=0;;from+=PAGE_SIZE){
-    const to=from+PAGE_SIZE-1;
-    const {data,error}=await supabase.from('bipagens').select('id,criado_em,setor_id,usuario_id,produto_id,produtos(codigo_barras,modelo)').gte('criado_em',desde).lte('criado_em',ate||new Date().toISOString()).order('criado_em',{ascending:false}).range(from,to);
-    if(error)throw error;
-    const lote=data||[];todas.push(...lote);
-    if(lote.length<PAGE_SIZE)break;
-  }
+  const fim=ate||new Date().toISOString();
+  const todas=await buscarTodosPorId(()=>supabase.from('bipagens').select('id,criado_em,setor_id,usuario_id,produto_id,produtos(codigo_barras,modelo)').gte('criado_em',desde).lte('criado_em',fim),{recentesPrimeiro:true});
   cachePeriodos.set(cacheKey,{ts:Date.now(),data:todas});
   return todas;
 }

@@ -1,32 +1,20 @@
+import { buscarTodosPorId, buscarTodasPaginas } from './paginacao-registros.js';
 import {supabase} from './supabase.js';
 import {diaSP,somarDias,inicioSP,diasEntre,montarRelatorio} from './metas-relatorio-core.js';
 
 export async function lerMetas(ate=diaSP()){
-  const [{data:atuais,error},{data:historico,error:erroHist}]=await Promise.all([
+  const [{data:atuais,error},histRes]=await Promise.all([
     supabase.from('metas_setores').select('setor_id,meta_diaria').order('setor_id'),
-    supabase.from('metas_setores_historico').select('setor_id,vigencia,meta_diaria').lte('vigencia',ate).order('vigencia',{ascending:false}).order('setor_id')
+    buscarTodasPaginas(()=>supabase.from('metas_setores_historico').select('setor_id,vigencia,meta_diaria').lte('vigencia',ate).order('vigencia',{ascending:false}).order('setor_id')).then(historico=>({historico}),erroHist=>({erroHist}))
   ]);
   if(error)throw error;
-  // Compatibilidade até a migração de histórico ser instalada. Não atribui metas atuais ao passado.
+  const {historico,erroHist}=histRes;
   if(erroHist&&!['42P01','PGRST205','PGRST204'].includes(erroHist.code))throw erroHist;
-  let hist=historico||[];
-  if(!erroHist&&hist.length===1000){
-    for(let offset=1000;;offset+=1000){
-      const {data,error:e}=await supabase.from('metas_setores_historico').select('setor_id,vigencia,meta_diaria').lte('vigencia',ate).order('vigencia',{ascending:false}).order('setor_id').range(offset,offset+999);
-      if(e)throw e;hist.push(...(data||[]));if((data||[]).length<1000)break;
-    }
-  }
-  return {atuais:atuais||[],historico:hist,historicoAtivo:!erroHist};
+  return {atuais:atuais||[],historico:historico||[],historicoAtivo:!erroHist};
 }
 export async function lerBipagens(de,ate){
-  const todas=[], tamanho=1000;
-  const desde=inicioSP(de), fim=inicioSP(somarDias(ate,1));
-  for(let offset=0;;offset+=tamanho){
-    const {data,error}=await supabase.from('bipagens').select('id,setor_id,produto_id,criado_em').gte('criado_em',desde).lt('criado_em',fim).order('criado_em').order('id').range(offset,offset+tamanho-1);
-    if(error)throw error;
-    todas.push(...(data||[]));if((data||[]).length<tamanho)break;
-  }
-  return todas;
+  const desde=inicioSP(de), fim=inicioSP(somarDias(ate,1)), agora=new Date().toISOString();
+  return buscarTodosPorId(()=>supabase.from('bipagens').select('id,setor_id,produto_id,criado_em').gte('criado_em',desde).lt('criado_em',fim).lte('criado_em',agora));
 }
 export async function consultarRelatorio(de,ate){
   const dias=diasEntre(de,ate);

@@ -1,3 +1,4 @@
+import { buscarTodosPorId } from './paginacao-registros.js';
 import {supabase} from './supabase.js';
 const setores=['Corte e destaque','Cola e EVA','Colagem do couro','Limpeza','Finalização e alça','Embalagem'];
 const hoje=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -35,13 +36,11 @@ async function abrir(){
  }
  async function progresso(d,v){
  const inicio=d+'T00:00:00-03:00',fim=new Date(Date.parse(inicio)+86400000).toISOString(),map=new Map();
- for(let offset=0;;offset+=500){
- const {data,error}=await supabase.from('bipagens').select('id,setor_id,produto_id,produtos(modelo,codigo_barras)').gte('criado_em',inicio).lt('criado_em',fim).order('id').range(offset,offset+499);
+ let data;
+ try{const agora=new Date().toISOString();data=await buscarTodosPorId(()=>supabase.from('bipagens').select('id,setor_id,produto_id,produtos(modelo,codigo_barras)').gte('criado_em',inicio).lt('criado_em',fim).lte('criado_em',agora),{continuar:()=>v===versao&&o.isConnected});}
+ catch(error){if(v===versao&&o.isConnected){progressoOk=false;render();}return;}
  if(v!==versao||!o.isConnected)return;
- if(error){progressoOk=false;render();return;}
  for(const x of data||[]){const modelo=x.produtos?.modelo,peca=x.produto_id||x.produtos?.codigo_barras;if(!modelo||!peca)continue;const k=JSON.stringify([Number(x.setor_id),modelo]);if(!map.has(k))map.set(k,new Set());map.get(k).add(peca);}
- if((data||[]).length<500)break;
- }
  contagens=new Map([...map].map(([k,s])=>[k,s.size]));progressoOk=true;render();
  }
  async function carregar(){

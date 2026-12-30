@@ -1,3 +1,4 @@
+import { buscarTodosPorId } from './paginacao-registros.js';
 import { supabase, supabaseConfigured } from './supabase';
 import { abrirRelatorioSetores } from './relatorio-diario-setores.js';
 import { diaSP, inicioSP, percentual } from './metas-relatorio-core.js';
@@ -71,18 +72,8 @@ function render(totais){
 }
 
 async function buscarBipagensHoje(){
-  const desde=inicioHoje(), ate=new Date().toISOString(), todas=[];
-  const tamanho=500;
-  for(let offset=0;;offset+=tamanho){
-    const {data,error}=await supabase.from('bipagens')
-      .select('id,setor_id,criado_em,produto_id,produtos(codigo_barras)')
-      .gte('criado_em',desde).lte('criado_em',ate)
-      .order('criado_em',{ascending:false}).order('id',{ascending:false})
-      .range(offset,offset+tamanho-1);
-    if(error) throw error;
-    const lote=data||[]; todas.push(...lote);
-    if(lote.length<tamanho) return todas;
-  }
+  const desde=inicioHoje(), ate=new Date().toISOString();
+  return buscarTodosPorId(()=>supabase.from('bipagens').select('id,setor_id,criado_em,produto_id,produtos(codigo_barras)').gte('criado_em',desde).lte('criado_em',ate));
 }
 let carregandoTV=false;
 async function carregar(){
