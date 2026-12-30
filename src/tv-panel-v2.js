@@ -1,4 +1,6 @@
 import { supabase, supabaseConfigured } from './supabase';
+import { abrirRelatorioSetores } from './relatorio-diario-setores.js';
+import { diaSP, inicioSP, percentual } from './metas-relatorio-core.js';
 
 const SETORES = [
   { id: 1, nome: 'Corte e destaque' },
@@ -8,20 +10,18 @@ const SETORES = [
   { id: 5, nome: 'Finalização e alça' },
   { id: 6, nome: 'Embalagem' },
 ];
-const META_PADRAO = 200;
+const META_PADRAO = null;
 const ATUALIZACAO_MS = 10000;
 let timer = null;
 let metas = Object.fromEntries(SETORES.map(s => [s.id, META_PADRAO]));
 let bipagemAberta = false;
 
 function inicioHoje(){
-  const d = new Date();
-  d.setHours(0,0,0,0);
-  return d.toISOString();
+  return inicioSP(diaSP());
 }
 
-function metaDoSetor(id){ return Number(metas[id] ?? META_PADRAO); }
-function pct(total,id){ const m=metaDoSetor(id); return m>0?Math.min(100,Math.round((total/m)*100)):0; }
+function metaDoSetor(id){ return metas[id] ?? META_PADRAO; }
+function pct(total,id){ return percentual(total,metaDoSetor(id)); }
 
 function estilos(){
   if(document.getElementById('tv2-styles')) return;
@@ -57,15 +57,15 @@ async function carregarMetas(){
 function render(totais){
   const o=document.querySelector('.tv2Overlay'); if(!o) return;
   const cards=totais.map(s=>({...s,p:pct(s.total,s.id)}));
-  const menor=Math.min(...cards.map(s=>s.p));
+  const menor=Math.min(...cards.filter(s=>s.p!==null).map(s=>s.p));
   o.querySelector('[data-grid]').innerHTML=cards.map(s=>{
-    const meta=metaDoSetor(s.id), faltam=Math.max(0,meta-s.total), garg=s.p===menor&&cards.some(x=>x.p!==menor);
-    return `<article class="tv2Sector${garg?' bottleneck':''}"><div class="tv2Title"><span class="tv2Num">${s.id}</span><div><h2>${s.nome}</h2><p>${s.p}% da meta diária</p></div></div><div class="tv2Stats"><div class="tv2Box produzido"><span>Produzido</span><strong>${s.total}</strong><small>peças hoje</small></div><div class="tv2Box"><span>Meta do setor</span><strong>${meta}</strong><small>peças/dia</small></div><div class="tv2Box"><span>Faltam</span><strong>${faltam}</strong><small>para a meta</small></div></div><div class="tv2Track"><div class="tv2Fill" style="width:${s.p}%"></div></div></article>`;
+    const meta=metaDoSetor(s.id), faltam=meta==null?"—":Math.max(0,meta-s.total), garg=s.p!==null&&s.p===menor&&cards.some(x=>x.p!==null&&x.p!==menor);
+    return `<article class="tv2Sector${garg?' bottleneck':''}"><div class="tv2Title"><span class="tv2Num">${s.id}</span><div><h2>${s.nome}</h2><p>${s.p===null?"Sem meta":Math.round(s.p)+"% da meta diária"}</p></div></div><div class="tv2Stats"><div class="tv2Box produzido"><span>Produzido</span><strong>${s.total}</strong><small>peças hoje</small></div><div class="tv2Box"><span>Meta do setor</span><strong>${meta??"—"}</strong><small>peças/dia</small></div><div class="tv2Box"><span>Faltam</span><strong>${faltam}</strong><small>para a meta</small></div></div><div class="tv2Track"><div class="tv2Fill" style="width:${Math.min(100,s.p??0)}%;background:${s.p>=100?"#16a34a":"#2563eb"}"></div></div></article>`;
   }).join('');
   const emb=totais.find(s=>s.id===6)?.total||0;
-  o.querySelector('[data-meta-emb]').textContent=metaDoSetor(6);
+  o.querySelector('[data-meta-emb]').textContent=metaDoSetor(6)??"—";
   o.querySelector('[data-emb]').textContent=emb;
-  o.querySelector('[data-emb-pct]').textContent=`${pct(emb,6)}% da meta`;
+  o.querySelector('[data-emb-pct]').textContent=pct(emb,6)===null?"Sem meta":`${Math.round(pct(emb,6))}% da meta`;
   o.querySelector('[data-bips]').textContent=totais.reduce((a,b)=>a+(b.bipagens??b.total),0);
   o.querySelector('[data-update]').textContent=`Última atualização: ${new Date().toLocaleTimeString('pt-BR')}`;
 }
@@ -114,7 +114,7 @@ async function carregar(){
 
 function criarPainel(){
   document.querySelector('.tv2Overlay')?.remove();
-  const o=document.createElement('section'); o.className='tv2Overlay'; o.innerHTML=`<div class="tv2Shell"><div class="tv2Top"><div class="tv2Brand"><div class="tv2Icon">📺</div><div><small>CONTROLE DE FÁBRICA</small><h1>Painel da Fábrica</h1><p>Produção de hoje • atualização automática a cada 10 segundos</p></div></div><div class="tv2Actions"><button class="tv2Back" type="button">← Voltar</button><button class="tv2Full" type="button">⛶ Tela cheia</button></div></div><div class="tv2Summary"><div><span>Meta da embalagem</span><strong data-meta-emb>${metaDoSetor(6)}</strong><small>peças por dia</small></div><div><span>Embaladas hoje</span><strong data-emb>0</strong><small data-emb-pct>0% da meta</small></div><div><span>Total de bipagens</span><strong data-bips>0</strong><small>passagens nos 6 processos</small></div></div><div class="tv2Error" data-error hidden></div><div class="tv2Grid" data-grid></div><div class="tv2Footer" data-update>Carregando dados...</div></div>`;
+  const o=document.createElement('section'); o.className='tv2Overlay'; o.innerHTML=`<div class="tv2Shell"><div class="tv2Top"><div class="tv2Brand"><div class="tv2Icon">📺</div><div><small>CONTROLE DE FÁBRICA</small><h1>Painel da Fábrica</h1><p>Produção de hoje • atualização automática a cada 10 segundos</p></div></div><div class="tv2Actions"><button class="tv2Back" type="button">← Voltar</button><button class="tv2Full" type="button">⛶ Tela cheia</button></div></div><div class="tv2Summary"><div><span>Meta da embalagem</span><strong data-meta-emb>${metaDoSetor(6)??"—"}</strong><small>peças por dia</small></div><div><span>Embaladas hoje</span><strong data-emb>0</strong><small data-emb-pct>0% da meta</small></div><div><span>Total de bipagens</span><strong data-bips>0</strong><small>passagens nos 6 processos</small></div></div><div class="tv2Error" data-error hidden></div><div class="tv2Grid" data-grid></div><div class="tv2Footer" data-update>Carregando dados...</div></div>`;
   o.querySelector('.tv2Back').onclick=fechar;
   o.querySelector('.tv2Full').onclick=async()=>{try{if(!document.fullscreenElement) await o.requestFullscreen?.(); else await document.exitFullscreen?.()}catch(_){}};
   document.body.appendChild(o);
@@ -122,33 +122,7 @@ function criarPainel(){
   carregar(); clearInterval(timer); timer=setInterval(carregar,ATUALIZACAO_MS);
 }
 
-async function abrirMetas(){
-  estilos();
-  try{await carregarMetas();}catch(e){console.error('Metas:',e)}
-  document.querySelector('.metas2Overlay')?.remove();
-  const o=document.createElement('section');
-  o.className='metas2Overlay';
-  o.innerHTML=`<div class="metas2Shell"><div class="metas2Top"><div class="metas2Brand"><div class="metas2Icon">🎯</div><div><small>CONFIGURAÇÃO</small><h1>Metas por setor</h1><p>Altere a meta diária de cada processo.</p></div></div><div class="metas2Actions"><button class="metas2Back" type="button">← Voltar</button></div></div><div class="metas2Card"><div class="metas2Grid">${SETORES.map(s=>`<label class="metas2Row"><span class="metas2Num">${s.id}</span><span><b>${s.nome}</b><small>Meta diária</small></span><input type="number" min="0" step="1" inputmode="numeric" value="${metaDoSetor(s.id)}" data-meta-input="${s.id}"></label>`).join('')}</div><button type="button" class="metas2Save">SALVAR METAS</button><div class="metas2Msg" hidden></div></div></div>`;
-  o.querySelector('.metas2Back').onclick=()=>o.remove();
-  o.querySelector('.metas2Save').onclick=async()=>{
-    const btn=o.querySelector('.metas2Save');
-    const msg=o.querySelector('.metas2Msg');
-    const valores=SETORES.map(s=>({setor_id:s.id,meta_diaria:Math.max(0,Number(o.querySelector(`[data-meta-input="${s.id}"]`).value||0))}));
-    btn.disabled=true; btn.textContent='SALVANDO...'; msg.hidden=true;
-    try{
-      const {data:{user}}=await supabase.auth.getUser();
-      const payload=valores.map(v=>({...v,atualizado_em:new Date().toISOString(),atualizado_por:user?.id||null}));
-      const {error}=await supabase.from('metas_setores').upsert(payload,{onConflict:'setor_id'});
-      if(error) throw error;
-      metas=Object.fromEntries(valores.map(v=>[v.setor_id,v.meta_diaria]));
-      msg.className='metas2Msg'; msg.textContent='Metas atualizadas com sucesso.'; msg.hidden=false;
-      if(document.querySelector('.tv2Overlay')) carregar();
-    }catch(e){
-      msg.className='metas2Msg erro'; msg.textContent='Não foi possível salvar as metas. Verifique a configuração do banco.'; msg.hidden=false; console.error('Salvar metas:',e);
-    }finally{btn.disabled=false;btn.textContent='SALVAR METAS';}
-  };
-  document.body.appendChild(o);
-}
+async function abrirMetas(){ await abrirRelatorioSetores(true); }
 
 function ocultarScannerPainel(){
   if(bipagemAberta) return;
@@ -204,4 +178,5 @@ function instalar(){
   const b=document.createElement('button'); b.type='button'; b.dataset.tv2Button='true'; b.innerHTML='<span aria-hidden="true">📺</span> Painel da Fábrica'; b.onclick=criarPainel; nav.appendChild(b);
 }
 
+window.addEventListener('metasSetoresAtualizadas',()=>{if(document.querySelector('.tv2Overlay'))carregar();});
 estilos(); instalar(); new MutationObserver(instalar).observe(document.body,{childList:true,subtree:true});
